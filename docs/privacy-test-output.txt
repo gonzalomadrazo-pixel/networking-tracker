@@ -2,7 +2,7 @@ $ cd backend && npm run privacy-test
 
 Two-account privacy test
   API:      http://localhost:3001
-  Data API: https://ep-young-cherry-ayete0go.apirest.c-5.us-east-2.aws.neon.tech/neondb/rest/v1
+  Data API: https://<your-project>.apirest.<region>.aws.neon.tech/neondb/rest/v1
 Signed in as A (test-a@example.com) and B (test-b@example.com)
 A created contact id=3, B created contact id=4
 1. Listing through the API
