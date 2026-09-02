@@ -51,28 +51,60 @@ function check(description, passed, detail = '') {
   console.log(`  [${mark}] ${description}${detail ? ` — ${detail}` : ''}`);
 }
 
-/** Sign in, creating the account first if it does not exist yet. */
+/**
+ * Origin is required by Neon Auth (it refuses requests with no Origin when the
+ * callbackURL is relative), and it must be a trusted origin for the project.
+ */
+const ORIGIN = process.env.AUTH_ORIGIN || 'http://localhost:5173';
+
+/** Collect cookies from a response into a single Cookie header value. */
+function collectCookies(response) {
+  const jar = response.headers.getSetCookie?.() ?? [];
+  return jar.map((c) => c.split(';')[0]).join('; ');
+}
+
+/**
+ * Sign in, creating the account first if it does not exist yet, then exchange
+ * the session cookie for a JWT.
+ *
+ * The session token returned by sign-in is NOT the JWT. The JWT -- the thing
+ * the Data API verifies and whose `sub` claim becomes auth.user_id() -- comes
+ * from the /token endpoint (the SDK reads the same value from a `set-auth-jwt`
+ * response header).
+ */
 async function signIn({ email, password }) {
+  const base = AUTH_URL.replace(/\/+$/, '');
+  let cookies = '';
+
   for (const path of ['/sign-in/email', '/sign-up/email']) {
-    const response = await fetch(`${AUTH_URL.replace(/\/+$/, '')}${path}`, {
+    const response = await fetch(`${base}${path}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
       body: JSON.stringify(
         path.includes('sign-up') ? { email, password, name: email } : { email, password },
       ),
     });
-
-    if (!response.ok) continue;
-
-    // The SDK reads the JWT from this header; so do we.
-    const header = response.headers.get('set-auth-jwt');
-    if (header) return header;
-
-    const body = await response.json().catch(() => null);
-    const token = body?.session?.token ?? body?.token;
-    if (token) return token;
+    if (response.ok) {
+      cookies = collectCookies(response);
+      break;
+    }
   }
-  throw new Error(`Could not sign in as ${email}. Check the credentials and the auth URL.`);
+
+  if (!cookies) {
+    throw new Error(`Could not sign in as ${email}. Check the credentials and the auth URL.`);
+  }
+
+  const tokenResponse = await fetch(`${base}/token`, {
+    headers: { Origin: ORIGIN, Cookie: cookies },
+  });
+  if (!tokenResponse.ok) {
+    throw new Error(`Signed in as ${email} but could not obtain a JWT.`);
+  }
+
+  const body = await tokenResponse.json();
+  const jwt = body?.token ?? tokenResponse.headers.get('set-auth-jwt');
+  if (!jwt) throw new Error(`No JWT returned for ${email}.`);
+  return jwt;
 }
 
 /** Call the API server as a given user. */

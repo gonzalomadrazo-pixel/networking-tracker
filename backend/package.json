@@ -8,10 +8,10 @@
     "node": ">=20"
   },
   "scripts": {
-    "dev": "node --watch src/server.js",
-    "start": "node src/server.js",
+    "dev": "node --env-file-if-exists=.env --watch src/server.js",
+    "start": "node --env-file-if-exists=.env src/server.js",
     "test": "node --test \"test/**/*.test.js\"",
-    "privacy-test": "node scripts/privacy-test.mjs"
+    "privacy-test": "node --env-file-if-exists=.env scripts/privacy-test.mjs"
   },
   "dependencies": {
     "cors": "^2.8.5",

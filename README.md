@@ -45,13 +45,18 @@ A private contact tracker for the people you meet around Berkeley. Sign up, add 
 |---|---|
 | ![Sign in](docs/signin.png) | ![Sign up](docs/signup.png) |
 
-| Contact list | Mobile |
-|---|---|
-| ![Contacts](docs/contacts.png) | ![Mobile](docs/mobile.png) |
+**Contact list** — sortable table, priority badges, search and filter controls:
 
-_<!-- TODO: add signed-in screenshots (create / edit / delete / refresh, invalid input) -->_
+![Contact list](docs/contacts.png)
 
----
+**Invalid input fails safely** — submitting a blank name returns a 400 from the
+API and the message is rendered inline against the field. Nothing is written:
+
+![Validation error](docs/validation-error.png)
+
+**Mobile** — the table is replaced by stacked cards below the `sm` breakpoint:
+
+<img src="docs/mobile.png" alt="Mobile layout" width="320">
 
 ## Technology stack
 
@@ -316,11 +321,42 @@ Signs in as two users, has each create a contact, then has User A attack User B'
 
 Step 3 is the one that matters. It proves the protection is Row Level Security inside Postgres, not a filter in application code that could be bypassed.
 
-_<!-- TODO: paste privacy-test output -->_
+Full output: [`docs/privacy-test-output.txt`](docs/privacy-test-output.txt)
+
+```
+1. Listing through the API
+  [PASS] A's list includes A's own contact
+  [PASS] A's list does NOT include B's contact
+  [PASS] B's list does NOT include A's contact
+
+2. A targets B's contact by id, through the API
+  [PASS] read is refused — status 404
+  [PASS] edit is refused with 404 — status 404
+  [PASS] delete is refused with 404 — status 404
+
+3. A targets B's contact by calling the Data API DIRECTLY
+   (proves the boundary is RLS in Postgres, not application code)
+  [PASS] direct read returns no rows — returned []
+  [PASS] direct update affects no rows — status 200
+  [PASS] direct delete affects no rows — status 200
+
+4. A tries to give their own contact away to B (RLS WITH CHECK)
+  [PASS] reassigning user_id is blocked — status 403
+
+5. B's contact is intact after every attempt
+  [PASS] B's contact still exists
+  [PASS] B's contact name was not modified
+
+6. Unauthenticated access
+  [PASS] API rejects a request with no token — status 401
+  [PASS] Data API exposes nothing to anonymous callers — status 400
+
+All privacy checks passed. User A cannot read or change User B's contacts.
+```
 
 ### 3. Invalid input fails safely
 
-_<!-- TODO: screenshot of a blank name and an invalid priority being rejected -->_
+See the [validation error screenshot](#screenshots) above.
 
 Validation is enforced at three layers: the browser form, the Express API, and the database `CHECK` constraints. Bypassing the first two still fails at the third.
 
