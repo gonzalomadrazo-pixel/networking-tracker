@@ -1,0 +1,20 @@
+{
+  "name": "networking-tracker-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Node/Express API for the Secure Networking Tracker. Forwards the caller's JWT to the Neon Data API so Postgres RLS enforces ownership.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "test": "node --test \"test/**/*.test.js\"",
+    "privacy-test": "node scripts/privacy-test.mjs"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2"
+  }
+}
