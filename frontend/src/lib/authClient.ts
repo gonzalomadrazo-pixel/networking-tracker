@@ -3,9 +3,30 @@ import { BetterAuthReactAdapter } from '@neondatabase/auth/react';
 
 const authUrl = import.meta.env.NEXT_PUBLIC_NEON_AUTH_URL;
 
+/**
+ * Thrown for a missing or malformed auth URL. Without this check the SDK
+ * throws deep inside its own constructor and the app renders a blank page,
+ * which is a miserable thing to debug on a fresh clone.
+ */
+export class ConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConfigError';
+  }
+}
+
 if (!authUrl) {
-  throw new Error(
-    'NEXT_PUBLIC_NEON_AUTH_URL is not set. Copy .env.example to .env and fill it in.',
+  throw new ConfigError(
+    'NEXT_PUBLIC_NEON_AUTH_URL is not set. Copy .env.example to .env and add your Neon Auth URL.',
+  );
+}
+
+try {
+  new URL(authUrl);
+} catch {
+  throw new ConfigError(
+    `NEXT_PUBLIC_NEON_AUTH_URL is not a valid URL (got "${authUrl}"). ` +
+      'It should look like https://your-project.auth.region.aws.neon.tech',
   );
 }
 

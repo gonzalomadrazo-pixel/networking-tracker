@@ -2,16 +2,30 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MantineProvider } from '@mantine/core';
 import { Notifications } from '@mantine/notifications';
-import App from './App';
 
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <MantineProvider defaultColorScheme="auto">
-      <Notifications position="top-right" />
-      <App />
-    </MantineProvider>
-  </StrictMode>,
-);
+import { ErrorScreen } from './components/ErrorScreen';
+
+const root = createRoot(document.getElementById('root')!);
+
+function render(children: React.ReactNode) {
+  root.render(
+    <StrictMode>
+      <MantineProvider defaultColorScheme="auto">
+        <Notifications position="top-right" />
+        {children}
+      </MantineProvider>
+    </StrictMode>,
+  );
+}
+
+// App and its auth client are imported dynamically so a configuration error
+// thrown at module scope is caught and shown, rather than white-screening.
+import('./App')
+  .then(({ default: App }) => render(<App />))
+  .catch((error: unknown) => {
+    console.error(error);
+    render(<ErrorScreen error={error instanceof Error ? error : new Error(String(error))} />);
+  });
