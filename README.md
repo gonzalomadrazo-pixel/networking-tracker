@@ -366,6 +366,11 @@ Validation is enforced at three layers: the browser form, the Express API, and t
 
 Two independent Vercel projects from the one repository, distinguished by **Root Directory**.
 
+**Automated:** with `gh auth login` and `vercel login` done once, `./deploy.sh`
+performs every step below — creates the repo, deploys both projects, and sets
+the production environment variables from your local `.env` files. The manual
+steps are documented here because they are what the script automates.
+
 ### Backend
 
 1. Vercel → Add New Project → import this repository
