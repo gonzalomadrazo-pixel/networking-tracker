@@ -2,8 +2,12 @@
 
 A private contact tracker for the people you meet around Berkeley. Sign up, add the people worth staying in touch with — name, company, role, where you met, notes, and a priority — then sort and filter them as the list grows. Every user sees only their own contacts, and that guarantee is enforced by Postgres Row Level Security rather than by application code: the API server never holds a database password, it forwards each user's JWT to the Neon Data API so the database itself decides which rows exist for that caller.
 
-**Live app:** _<!-- TODO: Vercel URL -->_
-**API:** _<!-- TODO: Vercel URL -->_
+**Live app:** https://frontend-nine-sage-ssp4ykzkuf.vercel.app
+**API:** https://backend-two-chi-31.vercel.app
+
+Sign in with the demo account `test-a@example.com` / `TestPassword123!`, or
+create your own. A second demo account, `test-b@example.com`, exists so the
+two-account privacy test below can be reproduced against the live site.
 
 ---
 
@@ -321,7 +325,18 @@ Signs in as two users, has each create a contact, then has User A attack User B'
 
 Step 3 is the one that matters. It proves the protection is Row Level Security inside Postgres, not a filter in application code that could be bypassed.
 
-Full output: [`docs/privacy-test-output.txt`](docs/privacy-test-output.txt)
+Full output, run locally: [`docs/privacy-test-output.txt`](docs/privacy-test-output.txt)
+
+The same 16 checks also pass against the **deployed** application — all six
+groups, including the direct-to-Data-API attempts, run against
+`https://backend-two-chi-31.vercel.app`:
+[`docs/privacy-test-production.txt`](docs/privacy-test-production.txt)
+
+```bash
+API_BASE_URL=https://backend-two-chi-31.vercel.app \
+AUTH_ORIGIN=https://frontend-nine-sage-ssp4ykzkuf.vercel.app \
+npm run privacy-test
+```
 
 ```
 1. Listing through the API
