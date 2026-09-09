@@ -4,32 +4,32 @@ $ cd backend && npm test
 > networking-tracker-backend@1.0.0 test
 > node --test "test/**/*.test.js"
 
-✔ rejects a missing name (0.633916ms)
-✔ rejects an empty name (0.0725ms)
-✔ rejects a whitespace-only name (0.102208ms)
-✔ rejects a non-string name (0.083833ms)
-✔ rejects a name longer than 120 characters (0.111209ms)
-✔ trims surrounding whitespace from an otherwise valid name (0.057875ms)
+✔ rejects a missing name (0.822833ms)
+✔ rejects an empty name (0.077708ms)
+✔ rejects a whitespace-only name (0.103875ms)
+✔ rejects a non-string name (0.079875ms)
+✔ rejects a name longer than 120 characters (0.118792ms)
+✔ trims surrounding whitespace from an otherwise valid name (0.059042ms)
 ✔ accepts every valid priority (0.065125ms)
-✔ rejects invalid priority values (0.085333ms)
-✔ defaults priority to medium when creating without one (0.064083ms)
-✔ does not inject a default priority on a partial update (0.104458ms)
-✔ strips user_id from the payload so ownership cannot be forged (0.064541ms)
-✔ strips id, timestamps and generated columns (0.061667ms)
-✔ drops unknown fields entirely (0.726958ms)
-✔ accepts a fully populated contact (0.0765ms)
-✔ converts a cleared optional field to null (0.041958ms)
-✔ rejects notes longer than 2000 characters (0.111333ms)
-✔ rejects a non-object body (0.062917ms)
-✔ reports every invalid field at once (0.079042ms)
-✔ rejects a partial update that sets nothing (0.044791ms)
-✔ defaults to newest first (0.091958ms)
-✔ sorts priority by rank so high outranks low (0.03625ms)
-✔ rejects a sort column that is not on the allowlist (0.049584ms)
-✔ rejects an invalid sort direction (0.032166ms)
-✔ builds a priority filter only for valid values (0.051458ms)
-✔ neutralises PostgREST structural characters in the search term (0.07175ms)
-✔ omits the search filter when the term is blank (0.0295ms)
+✔ rejects invalid priority values (0.092541ms)
+✔ defaults priority to medium when creating without one (0.068541ms)
+✔ does not inject a default priority on a partial update (0.139375ms)
+✔ strips user_id from the payload so ownership cannot be forged (0.08725ms)
+✔ strips id, timestamps and generated columns (0.088375ms)
+✔ drops unknown fields entirely (0.905ms)
+✔ accepts a fully populated contact (0.110833ms)
+✔ converts a cleared optional field to null (0.050708ms)
+✔ rejects notes longer than 2000 characters (0.09675ms)
+✔ rejects a non-object body (0.056333ms)
+✔ reports every invalid field at once (0.058ms)
+✔ rejects a partial update that sets nothing (0.036834ms)
+✔ defaults to newest first (0.087583ms)
+✔ sorts priority by rank so high outranks low (0.033958ms)
+✔ rejects a sort column that is not on the allowlist (0.044375ms)
+✔ rejects an invalid sort direction (0.035541ms)
+✔ builds a priority filter only for valid values (0.051041ms)
+✔ neutralises PostgREST structural characters in the search term (0.078167ms)
+✔ omits the search filter when the term is blank (0.027958ms)
 ℹ tests 26
 ℹ suites 0
 ℹ pass 26
@@ -37,4 +37,4 @@ $ cd backend && npm test
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 60.018208
+ℹ duration_ms 61.320542

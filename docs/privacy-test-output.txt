@@ -1,29 +1,42 @@
 $ cd backend && npm run privacy-test
 
+
+> networking-tracker-backend@1.0.0 privacy-test
+> node --env-file-if-exists=.env scripts/privacy-test.mjs
+
 Two-account privacy test
   API:      http://localhost:3001
   Data API: https://<your-project>.apirest.<region>.aws.neon.tech/neondb/rest/v1
+
 Signed in as A (test-a@example.com) and B (test-b@example.com)
-A created contact id=3, B created contact id=4
+
+A created contact id=14, B created contact id=15
+
 1. Listing through the API
   [PASS] A's list includes A's own contact
   [PASS] A's list does NOT include B's contact
   [PASS] B's list does NOT include A's contact
+
 2. A targets B's contact by id, through the API
   [PASS] read is refused — status 404
   [PASS] edit is refused with 404 — status 404
   [PASS] delete is refused with 404 — status 404
+
 3. A targets B's contact by calling the Data API DIRECTLY
    (proves the boundary is RLS in Postgres, not application code)
   [PASS] direct read returns no rows — returned []
   [PASS] direct update affects no rows — status 200
   [PASS] direct delete affects no rows — status 200
+
 4. A tries to give their own contact away to B (RLS WITH CHECK)
   [PASS] reassigning user_id is blocked — status 403
+
 5. B's contact is intact after every attempt
   [PASS] B's contact still exists
-  [PASS] B's contact name was not modified — B-only contact 1788377536218
+  [PASS] B's contact name was not modified — B-only contact 1788915390161
+
 6. Unauthenticated access
   [PASS] API rejects a request with no token — status 401
   [PASS] Data API exposes nothing to anonymous callers — status 400
+
 All privacy checks passed. User A cannot read or change User B’s contacts.

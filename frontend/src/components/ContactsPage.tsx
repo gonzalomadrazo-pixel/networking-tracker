@@ -159,7 +159,13 @@ export function ContactsPage({ userEmail }: { userEmail: string }) {
                 <TextInput
                   placeholder="Search name, company or where you met"
                   value={query.q}
-                  onChange={(e) => setQuery((q) => ({ ...q, q: e.currentTarget.value }))}
+                  onChange={(e) => {
+                    // Read the value synchronously. React nulls `currentTarget`
+                    // once the handler returns, and a functional updater runs
+                    // later — reading it inside the updater throws.
+                    const term = e.currentTarget.value;
+                    setQuery((q) => ({ ...q, q: term }));
+                  }}
                   aria-label="Search contacts"
                   miw={220}
                   style={{ flex: 1 }}
