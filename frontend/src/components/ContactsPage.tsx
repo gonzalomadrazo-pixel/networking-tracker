@@ -2,27 +2,23 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   Anchor,
-  AppShell,
-  Badge,
   Button,
   Card,
   Center,
   Container,
   Group,
-  Menu,
   Modal,
   Select,
   Skeleton,
   Stack,
   Text,
   TextInput,
-  Title,
 } from '@mantine/core';
 import { useDebouncedValue } from '@mantine/hooks';
 import { notifications } from '@mantine/notifications';
-import { ApiError, contactsApi } from '../lib/api';
-import { auth } from '../lib/authClient';
-import type { Contact, ContactDraft, ListQuery, SortField } from '../lib/types';
+import { ApiError, contactsApi, firmsApi } from '../lib/api';
+import type { Contact, ContactDraft, Firm, ListQuery, SortField } from '../lib/types';
+import { AppLayout } from './AppLayout';
 import { ContactList } from './ContactList';
 import { ContactFormModal } from './ContactFormModal';
 
@@ -40,6 +36,15 @@ export function ContactsPage({ userEmail }: { userEmail: string }) {
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+
+  // Only feeds the form's firm picker, so a failure here is not worth an error.
+  const [firms, setFirms] = useState<Firm[]>([]);
+  useEffect(() => {
+    firmsApi
+      .list({ status: 'all', priority: 'all', eligibility: 'all' })
+      .then(setFirms)
+      .catch(() => {});
+  }, []);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Contact | null>(null);
@@ -122,34 +127,7 @@ export function ContactsPage({ userEmail }: { userEmail: string }) {
   const filtersActive = query.priority !== 'all' || debouncedSearch.trim() !== '';
 
   return (
-    <AppShell header={{ height: 60 }} padding="md">
-      <AppShell.Header>
-        <Group h="100%" px="md" justify="space-between" wrap="nowrap">
-          <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
-            <Title order={1} size="h4" style={{ whiteSpace: 'nowrap' }}>
-              Networking Tracker
-            </Title>
-            <Badge variant="light" visibleFrom="xs">
-              {contacts.length}
-            </Badge>
-          </Group>
-
-          <Menu position="bottom-end" withinPortal>
-            <Menu.Target>
-              <Button variant="subtle" size="compact-sm" maw={220}>
-                <Text size="sm" truncate>
-                  {userEmail}
-                </Text>
-              </Button>
-            </Menu.Target>
-            <Menu.Dropdown>
-              <Menu.Item onClick={() => void auth.signOut()}>Sign out</Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        </Group>
-      </AppShell.Header>
-
-      <AppShell.Main>
+    <AppLayout page="contacts" userEmail={userEmail} count={contacts.length}>
         <Container size="lg" px={0}>
           <Stack gap="md">
             {/* Toolbar: search, filter, sort, add. Wraps onto multiple rows
@@ -272,11 +250,11 @@ export function ContactsPage({ userEmail }: { userEmail: string }) {
             )}
           </Stack>
         </Container>
-      </AppShell.Main>
 
       <ContactFormModal
         opened={formOpen}
         contact={editing}
+        firms={firms}
         onClose={() => setFormOpen(false)}
         onSubmit={handleSubmit}
       />
@@ -302,6 +280,6 @@ export function ContactsPage({ userEmail }: { userEmail: string }) {
           </Group>
         </Stack>
       </Modal>
-    </AppShell>
+    </AppLayout>
   );
 }

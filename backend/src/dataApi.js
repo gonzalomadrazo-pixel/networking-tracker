@@ -8,13 +8,22 @@
  *
  * Consequence: this server holds no database credentials and has no ambient
  * authority. It cannot read a row the calling user could not read themselves,
- * so a bug in the route layer cannot leak another user's contacts.
+ * so a bug in the route layer cannot leak another user's data.
  */
 
-const TABLE = 'contacts';
-
 /** Columns returned to clients. `user_id` is deliberately not exposed. */
-export const PUBLIC_COLUMNS = 'id,name,company,role,where_met,notes,priority,created_at,updated_at';
+export const PUBLIC_COLUMNS =
+  'id,name,company,role,where_met,notes,priority,' +
+  'firm_id,email,linkedin_url,created_at,updated_at';
+
+export const FIRM_COLUMNS =
+  'id,slug,name,firm_type,location,priority,status,eligibility,program,program_details,' +
+  'deadline_on,timing_note,us_role,work_auth_note,next_action,next_action_on,created_at,updated_at';
+
+export const INTEL_COLUMNS =
+  'id,firm_id,fact,source_url,source_date,checked_on,verified,created_at';
+
+export const ACTIVITY_COLUMNS = 'id,firm_id,contact_id,kind,occurred_on,summary,created_at';
 
 function baseUrl() {
   const url = process.env.NEON_DATA_API_URL;
@@ -27,8 +36,9 @@ function baseUrl() {
 }
 
 /**
- * Issue a request against the contacts table.
+ * Issue a request against one table (or `rpc/<function>`).
  *
+ * @param {string} path Always a literal from our own code, never caller input.
  * @param {string} token The caller's JWT, forwarded verbatim.
  * @param {object} options
  * @param {'GET'|'POST'|'PATCH'|'DELETE'} [options.method]
@@ -36,8 +46,8 @@ function baseUrl() {
  * @param {unknown} [options.body]
  * @returns {Promise<{ status: number, data: any }>}
  */
-export async function contactsRequest(token, { method = 'GET', query = {}, body } = {}) {
-  const url = new URL(`${baseUrl()}/${TABLE}`);
+export async function dataApiRequest(path, token, { method = 'GET', query = {}, body } = {}) {
+  const url = new URL(`${baseUrl()}/${path}`);
   for (const [key, value] of Object.entries(query)) {
     url.searchParams.set(key, value);
   }
@@ -77,6 +87,9 @@ export async function contactsRequest(token, { method = 'GET', query = {}, body 
   return { status: response.status, data };
 }
 
+/** Requests against the contacts table. */
+export const contactsRequest = (token, options) => dataApiRequest('contacts', token, options);
+
 /**
  * Turn a non-2xx Data API response into an error safe to send to a client.
  *
@@ -111,7 +124,30 @@ export function toClientError(response) {
     if (constraint.includes('contacts_notes_max_len')) {
       return { status: 400, body: { errors: { notes: 'Notes must be 2000 characters or fewer.' } } };
     }
-    return { status: 400, body: { error: 'That contact is not valid.' } };
+    if (constraint.includes('contacts_email_valid')) {
+      return { status: 400, body: { errors: { email: 'Enter a valid email address.' } } };
+    }
+    if (constraint.includes('contacts_linkedin_valid')) {
+      return { status: 400, body: { errors: { linkedin_url: 'Enter a valid web address.' } } };
+    }
+    return { status: 400, body: { error: 'Those details are not valid.' } };
+  }
+
+  // 23503 = foreign_key_violation. The keys include user_id, so this covers
+  // "does not exist" and "belongs to someone else" without saying which.
+  if (code === '23503') {
+    if (constraint.includes('contacts_firm_fk')) {
+      return { status: 400, body: { errors: { firm_id: 'Choose one of your firms.' } } };
+    }
+    if (constraint.includes('activities_contact_fk')) {
+      return { status: 400, body: { errors: { contact_id: 'Choose one of your contacts.' } } };
+    }
+    return { status: 404, body: { error: 'Firm not found.' } };
+  }
+
+  // 23505 = unique_violation.
+  if (code === '23505' && constraint.includes('firms_user_slug_key')) {
+    return { status: 409, body: { errors: { name: 'You already have a firm with this name or ID.' } } };
   }
 
   // 23502 = not_null_violation, which for this table means user_id was absent:

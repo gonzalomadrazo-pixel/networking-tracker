@@ -36,12 +36,14 @@ const TEXT_FIELDS = {
   role: 120,
   where_met: 200,
   notes: 2000,
+  email: 254,
+  linkedin_url: 500,
 };
 
-const MISSING = Symbol('missing');
+export const MISSING = Symbol('missing');
 
 /** Read a field, treating undefined/null as absent. */
-function read(input, key) {
+export function read(input, key) {
   const raw = input?.[key];
   return raw === undefined || raw === null ? MISSING : raw;
 }
@@ -99,6 +101,22 @@ export function validateContact(input, options = {}) {
     }
     // Empty string means "clear this field", stored as NULL.
     value[field] = trimmed.length === 0 ? null : trimmed;
+  }
+
+  if (value.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email)) {
+    errors.email = 'Enter a valid email address.';
+    delete value.email;
+  }
+  if (value.linkedin_url && !isWebUrl(value.linkedin_url)) {
+    errors.linkedin_url = 'Must be a full link starting with https://.';
+    delete value.linkedin_url;
+  }
+
+  // --- firm link: null or '' unlinks -------------------------------------
+  if (input.firm_id !== undefined) {
+    const firmId = parseRef(input.firm_id);
+    if (firmId === undefined) errors.firm_id = 'Choose one of your firms.';
+    else value.firm_id = firmId;
   }
 
   // --- priority: constrained vocabulary ----------------------------------
@@ -175,8 +193,27 @@ export function parseListQuery(query = {}) {
   return { ok: Object.keys(errors).length === 0, params, errors };
 }
 
+/**
+ * True only for http(s) links. These are rendered as anchors in the browser, so
+ * anything else (notably `javascript:`) must never be stored.
+ */
+export function isWebUrl(value) {
+  try {
+    return /^https?:\/\//i.test(value) && ['http:', 'https:'].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
+/** Parse an optional row reference: a positive id, null when cleared, undefined when invalid. */
+export function parseRef(raw) {
+  if (raw === null || raw === '') return null;
+  const id = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : raw;
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
 /** Human-readable field name for error messages. */
-function label(field) {
+export function label(field) {
   const words = field.replace(/_/g, ' ');
   return words.charAt(0).toUpperCase() + words.slice(1);
 }

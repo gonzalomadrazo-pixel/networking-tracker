@@ -10,12 +10,21 @@ import {
   TextInput,
 } from '@mantine/core';
 import { ApiError } from '../lib/api';
-import { EMPTY_DRAFT, type Contact, type ContactDraft, type FieldErrors, type Priority } from '../lib/types';
+import {
+  EMPTY_DRAFT,
+  type Contact,
+  type ContactDraft,
+  type FieldErrors,
+  type Firm,
+  type Priority,
+} from '../lib/types';
 
 interface Props {
   opened: boolean;
   /** null = creating, a contact = editing. */
   contact: Contact | null;
+  /** The caller's firms, for linking a contact to one. */
+  firms: Firm[];
   onClose: () => void;
   onSubmit: (draft: ContactDraft) => Promise<void>;
 }
@@ -29,10 +38,13 @@ function toDraft(contact: Contact | null): ContactDraft {
     where_met: contact.where_met ?? '',
     notes: contact.notes ?? '',
     priority: contact.priority,
+    firm_id: contact.firm_id ?? null,
+    email: contact.email ?? '',
+    linkedin_url: contact.linkedin_url ?? '',
   };
 }
 
-export function ContactFormModal({ opened, contact, onClose, onSubmit }: Props) {
+export function ContactFormModal({ opened, contact, firms, onClose, onSubmit }: Props) {
   const [draft, setDraft] = useState<ContactDraft>(toDraft(contact));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
@@ -145,6 +157,36 @@ export function ContactFormModal({ opened, contact, onClose, onSubmit }: Props) 
               allowDeselect={false}
             />
           </Group>
+
+          <Group grow align="flex-start">
+            <TextInput
+              label="Email"
+              type="email"
+              placeholder="ada@example.com"
+              value={draft.email}
+              onChange={(e) => set('email', e.currentTarget.value)}
+              error={errors.email}
+            />
+            <TextInput
+              label="LinkedIn"
+              type="url"
+              placeholder="https://www.linkedin.com/in/…"
+              value={draft.linkedin_url}
+              onChange={(e) => set('linkedin_url', e.currentTarget.value)}
+              error={errors.linkedin_url}
+            />
+          </Group>
+
+          <Select
+            label="Firm in your pipeline"
+            placeholder={firms.length ? 'Not linked' : 'No firms yet'}
+            data={firms.map((firm) => ({ value: String(firm.id), label: firm.name }))}
+            value={draft.firm_id === null ? null : String(draft.firm_id)}
+            onChange={(value) => set('firm_id', value === null ? null : Number(value))}
+            error={errors.firm_id}
+            searchable
+            clearable
+          />
 
           <Textarea
             label="Notes"

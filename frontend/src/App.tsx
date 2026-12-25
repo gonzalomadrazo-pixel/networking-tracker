@@ -2,10 +2,14 @@ import { Center, Loader } from '@mantine/core';
 import { auth } from './lib/authClient';
 import { AuthPage } from './components/AuthPage';
 import { ContactsPage } from './components/ContactsPage';
+import { FirmDetail } from './components/FirmDetail';
+import { FirmsPage } from './components/FirmsPage';
+import { useRoute } from './lib/route';
 
 export default function App() {
   // Subscribes to session changes, so signing in or out re-renders the app.
   const { data: session, isPending } = auth.useSession();
+  const route = useRoute();
 
   if (isPending) {
     return (
@@ -19,5 +23,10 @@ export default function App() {
     return <AuthPage />;
   }
 
-  return <ContactsPage userEmail={session.user.email ?? 'Signed in'} />;
+  const userEmail = session.user.email ?? 'Signed in';
+  if (route.page === 'firm') {
+    return <FirmDetail key={route.id} id={route.id} userEmail={userEmail} />;
+  }
+  if (route.page === 'firms') return <FirmsPage userEmail={userEmail} />;
+  return <ContactsPage userEmail={userEmail} />;
 }

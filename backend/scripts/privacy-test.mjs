@@ -7,6 +7,10 @@
  * through the API and by calling the Neon Data API directly, bypassing the API
  * server entirely.
  *
+ * It then repeats the attack on firms, firm intel and activities, including
+ * attempts to attach A's rows to B's firm. Firms cannot be deleted, so each test
+ * account keeps one reusable "Privacy test firm" between runs.
+ *
  * Every attempt must fail. The direct-to-Data-API checks are the important
  * ones: they prove the protection is Row Level Security inside Postgres, not
  * a filter in application code that could be bypassed.
@@ -122,8 +126,8 @@ async function api(token, path, init = {}) {
 }
 
 /** Call the Neon Data API directly, bypassing the API server. */
-async function dataApi(token, query, init = {}) {
-  const response = await fetch(`${DATA_API_URL}/contacts?${query}`, {
+async function dataApi(token, query, init = {}, table = 'contacts') {
+  const response = await fetch(`${DATA_API_URL}/${table}?${query}`, {
     ...init,
     headers: {
       ...(init.body ? { 'Content-Type': 'application/json' } : {}),
@@ -134,6 +138,118 @@ async function dataApi(token, query, init = {}) {
   });
   const body = await response.json().catch(() => null);
   return { status: response.status, body };
+}
+
+const FIRM_SLUG = 'privacy-test-firm';
+
+/** Reuse this account's test firm, or create it, with one fact and one activity. */
+async function ensureFirm(token, owner) {
+  const list = await api(token, '/api/firms');
+  if (list.status !== 200) {
+    throw new Error(
+      `Could not list firms (status ${list.status}). Has db/migrations/001_firm_pipeline.sql ` +
+        'been applied, and the Data API schema cache refreshed?',
+    );
+  }
+  let firm = list.body.firms.find((f) => f.slug === FIRM_SLUG);
+  if (!firm) {
+    const created = await api(token, '/api/firms', {
+      method: 'POST',
+      body: JSON.stringify({ name: `Privacy test firm ${owner}`, slug: FIRM_SLUG }),
+    });
+    if (created.status !== 201) throw new Error(`Could not create ${owner}'s test firm.`);
+    firm = created.body.firm;
+  }
+  const detail = (await api(token, `/api/firms/${firm.id}`)).body;
+  if (detail.intel.length === 0) {
+    await api(token, `/api/firms/${firm.id}/intel`, {
+      method: 'POST',
+      body: JSON.stringify({ fact: `${owner}-only fact` }),
+    });
+  }
+  if (detail.activities.length === 0) {
+    await api(token, `/api/firms/${firm.id}/activities`, {
+      method: 'POST',
+      body: JSON.stringify({ kind: 'note', occurred_on: '2027-01-01', summary: `${owner}-only note` }),
+    });
+  }
+  return (await api(token, `/api/firms/${firm.id}`)).body;
+}
+
+const isEmpty = (r) => Array.isArray(r.body) && r.body.length === 0;
+const blocked = (r) => r.status >= 400 || isEmpty(r);
+
+async function firmChecks(tokenA, tokenB, contactA, contactB) {
+  const a = await ensureFirm(tokenA, 'A');
+  const b = await ensureFirm(tokenB, 'B');
+  const post = (body) => ({ method: 'POST', body: JSON.stringify(body) });
+  const patch = (body) => ({ method: 'PATCH', body: JSON.stringify(body) });
+
+  console.log("\n7. A targets B's firm through the API");
+  const list = (await api(tokenA, '/api/firms')).body.firms.map((f) => f.id);
+  check("A's list includes A's firm and not B's", list.includes(a.firm.id) && !list.includes(b.firm.id));
+  const activity = { kind: 'note', occurred_on: '2027-01-01', summary: 'PLANTED BY A' };
+  for (const [what, path, init] of [
+    ['read', '', {}],
+    ['edit', '', patch({ name: 'HIJACKED BY A' })],
+    ['adding intel', '/intel', post({ fact: 'PLANTED BY A' })],
+    ['adding an activity', '/activities', post(activity)],
+    ['delete', '', { method: 'DELETE' }],
+  ]) {
+    const { status } = await api(tokenA, `/api/firms/${b.firm.id}${path}`, init);
+    check(`${what} is refused with 404`, status === 404, `status ${status}`);
+  }
+
+  console.log("\n8. A targets B's firm data by calling the Data API DIRECTLY");
+  for (const [table, id] of [
+    ['firms', b.firm.id],
+    ['firm_intel', b.intel[0].id],
+    ['activities', b.activities[0].id],
+  ]) {
+    const read = await dataApi(tokenA, `id=eq.${id}&select=*`, {}, table);
+    check(`${table}: read returns no rows`, isEmpty(read), `status ${read.status}`);
+    const update = await dataApi(tokenA, `id=eq.${id}`, patch({ created_at: '2000-01-01' }), table);
+    check(`${table}: update affects no rows`, isEmpty(update), `status ${update.status}`);
+    const remove = await dataApi(tokenA, `id=eq.${id}`, { method: 'DELETE' }, table);
+    check(`${table}: delete is blocked`, blocked(remove), `status ${remove.status}`);
+  }
+
+  console.log("\n9. A tries to connect their own rows to B's");
+  const crossLinks = [
+    ["contact to B's firm", 'contacts', patch({ firm_id: b.firm.id }), `id=eq.${contactA.id}`],
+    ["intel on B's firm", 'firm_intel', post({ firm_id: b.firm.id, fact: 'PLANTED' }), ''],
+    ["activity on B's firm", 'activities', post({ firm_id: b.firm.id, ...activity }), ''],
+    ["activity naming B's contact", 'activities',
+      post({ firm_id: a.firm.id, contact_id: contactB.id, ...activity }), ''],
+    ['firm owned by someone else', 'firms',
+      post({ slug: 'forged', name: 'Forged', user_id: 'some-other-user-id' }), ''],
+  ];
+  for (const [what, table, init, query] of crossLinks) {
+    const { status } = await dataApi(tokenA, query, init, table);
+    check(`${what} is rejected`, status >= 400, `status ${status}`);
+  }
+
+  console.log('\n10. Firms are never deleted or overwritten, even by their owner');
+  const own = await dataApi(tokenA, `id=eq.${a.firm.id}`, { method: 'DELETE' }, 'firms');
+  check('direct delete of own firm is blocked', blocked(own), `status ${own.status}`);
+  const again = await api(tokenA, '/api/firms/import', post({
+    firms: [{ name: 'OVERWRITTEN', slug: FIRM_SLUG, intel: [{ fact: 'DUPLICATE' }] }],
+  }));
+  check('importing an existing firm skips it', again.body?.firms?.[0]?.result === 'skip', `status ${again.status}`);
+  const afterA = (await api(tokenA, `/api/firms/${a.firm.id}`)).body;
+  check("A's firm and history are unchanged", JSON.stringify(afterA) === JSON.stringify(a));
+  const afterB = (await api(tokenB, `/api/firms/${b.firm.id}`)).body;
+  check("B's firm and history are unchanged", JSON.stringify(afterB) === JSON.stringify(b));
+
+  console.log('\n11. Unauthenticated access to firm data');
+  const anon = await fetch(`${API_BASE_URL}/api/firms`);
+  check('API rejects a request with no token', anon.status === 401, `status ${anon.status}`);
+  for (const table of ['firms', 'firm_intel', 'activities']) {
+    const response = await fetch(`${DATA_API_URL}/${table}?select=*`);
+    const body = await response.json().catch(() => null);
+    check(`${table}: nothing exposed to anonymous callers`, blocked({ status: response.status, body }),
+      `status ${response.status}`);
+  }
 }
 
 async function main() {
@@ -250,13 +366,21 @@ async function main() {
     `status ${anonDirect.status}`,
   );
 
+  // --- 7-11. Firm pipeline -------------------------------------------------
+  // Clean up the contacts even if a firm check cannot run.
+  try {
+    await firmChecks(tokenA, tokenB, contactA, contactB);
+  } catch (err) {
+    check('firm pipeline checks could run', false, err.message);
+  }
+
   // --- Cleanup -------------------------------------------------------------
   await api(tokenA, `/api/contacts/${contactA.id}`, { method: 'DELETE' });
   await api(tokenB, `/api/contacts/${contactB.id}`, { method: 'DELETE' });
 
   console.log(
     failures === 0
-      ? '\nAll privacy checks passed. User A cannot read or change User B’s contacts.'
+      ? '\nAll privacy checks passed. User A cannot read or change User B’s data.'
       : `\n${failures} PRIVACY CHECK(S) FAILED.`,
   );
   process.exit(failures === 0 ? 0 : 1);

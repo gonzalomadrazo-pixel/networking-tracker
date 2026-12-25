@@ -1,5 +1,19 @@
 import { getAccessToken } from './authClient';
-import type { Contact, ContactDraft, FieldErrors, ListQuery } from './types';
+import type {
+  Activity,
+  ActivityDraft,
+  Contact,
+  ContactDraft,
+  FieldErrors,
+  Firm,
+  FirmDetailData,
+  FirmDraft,
+  FirmQuery,
+  ImportRow,
+  Intel,
+  IntelDraft,
+  ListQuery,
+} from './types';
 
 const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3001').replace(/\/+$/, '');
 
@@ -7,13 +21,26 @@ const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3001').r
 export class ApiError extends Error {
   status: number;
   fieldErrors: FieldErrors;
+  /** Problems found in an import file, one per line. */
+  problems: string[];
 
-  constructor(message: string, status: number, fieldErrors: FieldErrors = {}) {
+  constructor(
+    message: string,
+    status: number,
+    fieldErrors: FieldErrors = {},
+    problems: string[] = [],
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.fieldErrors = fieldErrors;
+    this.problems = problems;
   }
+}
+
+/** Lets forms without inline field errors still show what was wrong. */
+function firstMessage(errors?: Record<string, string>): string | undefined {
+  return errors && Object.values(errors)[0];
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -43,9 +70,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     throw new ApiError(
-      body?.error ?? 'Something went wrong. Please try again.',
+      body?.error ?? firstMessage(body?.errors) ?? 'Something went wrong. Please try again.',
       response.status,
       body?.errors ?? {},
+      body?.problems ?? [],
     );
   }
 
@@ -61,6 +89,9 @@ function toPayload(draft: ContactDraft) {
     where_met: draft.where_met,
     notes: draft.notes,
     priority: draft.priority,
+    firm_id: draft.firm_id,
+    email: draft.email,
+    linkedin_url: draft.linkedin_url,
   };
 }
 
@@ -92,5 +123,34 @@ export const contactsApi = {
 
   async remove(id: number): Promise<void> {
     await request<void>(`/api/contacts/${id}`, { method: 'DELETE' });
+  },
+};
+
+const send = <T>(method: 'POST' | 'PATCH', path: string, body: unknown) =>
+  request<T>(path, { method, body: JSON.stringify(body) });
+
+/** There is no remove(): firms are closed with a status, never deleted. */
+export const firmsApi = {
+  async list(query: FirmQuery): Promise<Firm[]> {
+    const params = new URLSearchParams({ ...query });
+    return (await request<{ firms: Firm[] }>(`/api/firms?${params}`)).firms;
+  },
+  get: (id: number) => request<FirmDetailData>(`/api/firms/${id}`),
+  async create(draft: FirmDraft): Promise<Firm> {
+    return (await send<{ firm: Firm }>('POST', '/api/firms', draft)).firm;
+  },
+  async update(id: number, changes: Partial<FirmDraft>): Promise<Firm> {
+    return (await send<{ firm: Firm }>('PATCH', `/api/firms/${id}`, changes)).firm;
+  },
+  async addIntel(id: number, draft: IntelDraft): Promise<Intel> {
+    return (await send<{ intel: Intel }>('POST', `/api/firms/${id}/intel`, draft)).intel;
+  },
+  async logActivity(id: number, draft: ActivityDraft): Promise<Activity> {
+    return (await send<{ activity: Activity }>('POST', `/api/firms/${id}/activities`, draft))
+      .activity;
+  },
+  async import(firms: unknown, preview: boolean): Promise<ImportRow[]> {
+    return (await send<{ firms: ImportRow[] }>('POST', '/api/firms/import', { firms, preview }))
+      .firms;
   },
 };
