@@ -33,3 +33,7 @@ logs/
 
 # Test artifacts
 coverage/
+
+# Personal data (firm pipeline seed). This repository is public: never commit it.
+private/
+*.seed.json

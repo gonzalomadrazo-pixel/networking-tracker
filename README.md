@@ -36,6 +36,9 @@ two-account privacy test below can be reproduced against the live site.
 - Priority restricted to `high` / `medium` / `low`, enforced in three places (UI, API, database)
 - Sort by name, company, priority, recently added, or recently updated
 - Filter by priority, and free-text search across name, company, and where you met
+- **Firm pipeline:** firms grouped by next action (Overdue, Next 7 days, Later, No date), each with sourced intel, linked contacts and an outreach log that asks for the next follow-up
+- Every US role carries a CPT work-authorization flag unless it is explicitly marked as outside the US
+- JSON import with a preview; firms you already have are skipped, never overwritten
 - Contacts persist across refresh and across devices — they live in Neon Postgres
 - Distinct loading, empty, success, and error states
 - Responsive: a sortable table on desktop, stacked cards on mobile
@@ -142,7 +145,7 @@ The [two-account test](#2-two-account-privacy-test) demonstrates this by attacki
 
 ## Database schema
 
-One table, `contacts`. Full DDL in [`db/schema.sql`](db/schema.sql).
+The original table is `contacts`, with DDL in [`db/schema.sql`](db/schema.sql). The firm pipeline adds three more in [`db/migrations/001_firm_pipeline.sql`](db/migrations/001_firm_pipeline.sql), described [below](#firm-pipeline-tables).
 
 | Column | Type | Notes |
 |---|---|---|
@@ -170,6 +173,21 @@ constraint contacts_notes_max_len   check (notes is null or length(notes) <= 200
 ```
 
 These run inside the database, so they hold even if the API server is bypassed. The API's own validation exists to return friendly, per-field messages — not because it is the last line of defence.
+
+### Firm pipeline tables
+
+| Table | Holds |
+|---|---|
+| `firms` | One row per firm: status, priority, eligibility, program, deadline, `us_role`, next action and its date. `slug` is a stable ID, unique per user, that the API never changes. |
+| `firm_intel` | One fact per row, with source, source date, date checked and `verified` (default `false`) |
+| `activities` | Outreach history, optionally linked to a contact |
+
+`contacts` also gains nullable `firm_id`, `email` and `linkedin_url`.
+
+- **Same ownership rule.** Each table has the same RLS checks as `contacts`.
+- **Closed, not deleted.** There is no delete route, and the database grants no `DELETE` on these tables. A finished firm gets status `closed`.
+- **No cross-user links.** Foreign keys are checked without RLS, so a plain `firm_id` could point at someone else's firm. The keys include `user_id`, which makes that impossible.
+- **Atomic import.** `import_firms()` adds firms and their intel in one statement, running as the caller with RLS in force.
 
 ---
 
@@ -222,7 +240,9 @@ cd networking-tracker
 
 ### 1. Apply the database schema
 
-Open the Neon Console → SQL Editor, paste the contents of [`db/schema.sql`](db/schema.sql), and run it. This creates the table, constraints, RLS policies, and grants.
+Open the Neon Console → SQL Editor, paste the contents of [`db/schema.sql`](db/schema.sql), and run it. This creates the table, constraints, RLS policies, and grants. Then run [`db/migrations/001_firm_pipeline.sql`](db/migrations/001_firm_pipeline.sql) and refresh the Data API schema cache.
+
+> **Existing database?** Never re-run `db/schema.sql`: it starts by dropping `contacts`. Run only the migration, which adds and never drops, and try it on a Neon branch first. Apply it **before** deploying the backend, which reads the new contact columns.
 
 ### 2. Backend
 
@@ -288,7 +308,7 @@ Everything here is inlined into the browser bundle, so **no secret may ever appe
 cd backend && npm test
 ```
 
-26 tests over `src/validate.js`, using Node's built-in runner. They are pure and deterministic — no network, no database — so they run on a fresh clone before any Neon project exists.
+57 tests using Node's built-in runner, covering validation and the firm routes (with a stubbed Data API). One checks a private seed file and is skipped when that file is absent. They are deterministic — no network, no database — so they run on a fresh clone before any Neon project exists.
 
 They verify:
 
@@ -298,15 +318,10 @@ They verify:
 - **Optional fields** — trimmed, length-capped, and cleared to `NULL` when blank
 - **Multiple errors reported at once**, so the form can show every problem in one pass
 - **Sort allowlisting** — a sort column outside the allowlist (including `user_id` and an injection attempt) is rejected, and sorting by priority maps to `priority_rank` so high outranks low
+- **Firm pipeline** — defaults, vocabularies, real calendar dates, http(s)-only links, stable slugs, all-or-nothing import, preview that only reads, and no delete route
 - **Search sanitising** — PostgREST structural characters are neutralised so a search term cannot alter query structure
 
-Full output: [`docs/test-output.txt`](docs/test-output.txt)
-
-```
-ℹ tests 26
-ℹ pass 26
-ℹ fail 0
-```
+Output of the original 26 contact tests: [`docs/test-output.txt`](docs/test-output.txt)
 
 ### 2. Two-account privacy test
 
@@ -314,7 +329,7 @@ Full output: [`docs/test-output.txt`](docs/test-output.txt)
 cd backend && npm run privacy-test
 ```
 
-Signs in as two users, has each create a contact, then has User A attack User B's contact by its real id. It checks six things:
+Signs in as two users, has each create a contact, then has User A attack User B's contact by its real id. It checks:
 
 1. Each user's list contains only their own contacts
 2. Through the API, A cannot read, edit, or delete B's contact
@@ -322,8 +337,11 @@ Signs in as two users, has each create a contact, then has User A attack User B'
 4. A cannot reassign `user_id` to give a row away (the `WITH CHECK` clause)
 5. B's contact is intact and unmodified after every attempt
 6. Requests with no token are rejected, and anonymous callers see nothing
+7. The same attacks fail against firms, intel and activities, including attaching A's rows to B's firm, and firms cannot be deleted or overwritten by import
 
 Step 3 is the one that matters. It proves the protection is Row Level Security inside Postgres, not a filter in application code that could be bypassed.
+
+The recorded runs below predate the firm pipeline and show the 16 contact checks. The script now makes 42.
 
 Full output, run locally: [`docs/privacy-test-output.txt`](docs/privacy-test-output.txt)
 
@@ -424,4 +442,4 @@ steps are documented here because they are what the script automates.
 2. **A tighter `CHECK` on `where_met`** and structured tags, so filtering by event becomes exact rather than a substring match.
 3. **Email verification and password reset**, the two most obvious gaps in the account lifecycle.
 4. **Integration tests against a throwaway Neon branch** in CI, so the RLS policies themselves are tested on every push rather than by a script run by hand.
-5. **A "last contacted" date and a follow-up reminder**, which is the feature that would make this genuinely useful rather than merely correct.
+5. **Follow-up reminders outside the app**, building on the next-action dates in the firm pipeline.

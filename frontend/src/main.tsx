@@ -5,15 +5,17 @@ import { Notifications } from '@mantine/notifications';
 
 import '@mantine/core/styles.css';
 import '@mantine/notifications/styles.css';
+import './index.css';
 
 import { ErrorScreen } from './components/ErrorScreen';
+import { cssVariablesResolver, theme } from './theme';
 
 const root = createRoot(document.getElementById('root')!);
 
 function render(children: React.ReactNode) {
   root.render(
     <StrictMode>
-      <MantineProvider defaultColorScheme="auto">
+      <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="auto">
         <Notifications position="top-right" />
         {children}
       </MantineProvider>

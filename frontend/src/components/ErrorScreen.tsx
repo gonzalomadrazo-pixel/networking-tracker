@@ -1,4 +1,4 @@
-import { Alert, Center, Code, Container, Stack, Text, Title } from '@mantine/core';
+import { Alert, Code, Stack, Text, Title } from '@mantine/core';
 
 /**
  * Last-resort screen for errors that make the app unusable — currently a
@@ -9,8 +9,8 @@ export function ErrorScreen({ error }: { error: Error }) {
   const isConfig = error.name === 'ConfigError';
 
   return (
-    <Container size={560} py={80}>
-      <Center>
+    <div className="nt-auth-panel" style={{ minHeight: '100vh' }}>
+      <div className="nt-auth-card">
         <Stack gap="md">
           <Title order={1} size="h3">
             {isConfig ? 'Configuration problem' : 'Something went wrong'}
@@ -20,13 +20,12 @@ export function ErrorScreen({ error }: { error: Error }) {
           </Alert>
           {isConfig && (
             <Text size="sm" c="dimmed">
-              Copy <Code>.env.example</Code> to <Code>.env</Code> in the{' '}
-              <Code>frontend/</Code> folder and fill in the values from your Neon
-              project, then restart the dev server.
+              Copy <Code>.env.example</Code> to <Code>.env</Code> in the <Code>frontend/</Code> folder
+              and fill in the values from your Neon project, then restart the dev server.
             </Text>
           )}
         </Stack>
-      </Center>
-    </Container>
+      </div>
+    </div>
   );
 }

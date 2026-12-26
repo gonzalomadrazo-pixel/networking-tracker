@@ -3,16 +3,16 @@ import {
   Alert,
   Anchor,
   Button,
-  Card,
-  Center,
-  Container,
   PasswordInput,
   Stack,
   Text,
   TextInput,
   Title,
+  useComputedColorScheme,
+  useMantineColorScheme,
 } from '@mantine/core';
 import { auth } from '../lib/authClient';
+import { MoonIcon, SunIcon } from './ui';
 
 type Mode = 'signin' | 'signup';
 
@@ -23,6 +23,8 @@ export function AuthPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const { setColorScheme } = useMantineColorScheme();
+  const computed = useComputedColorScheme('light');
 
   const isSignUp = mode === 'signup';
 
@@ -49,11 +51,9 @@ export function AuthPage() {
           })
         : await auth.signIn.email({ email: email.trim(), password });
 
-      // Better Auth reports failures in the result rather than by throwing.
       if (result?.error) {
         setError(result.error.message ?? 'Could not sign you in. Check your details.');
       }
-      // On success the useSession() subscription in App re-renders us away.
     } catch {
       setError('Could not reach the authentication service. Please try again.');
     } finally {
@@ -67,25 +67,50 @@ export function AuthPage() {
   }
 
   return (
-    <Container size={420} py={{ base: 40, sm: 80 }}>
-      <Stack gap="lg">
-        <Center>
-          <Stack gap={4} align="center">
-            <Title order={1} size="h2">
-              Networking Tracker
-            </Title>
-            <Text c="dimmed" size="sm" ta="center">
-              Keep track of the people you meet at Berkeley.
-            </Text>
-          </Stack>
-        </Center>
+    <div className="nt-auth">
+      <section className="nt-auth-hero">
+        <div className="nt-brand" style={{ padding: 0 }}>
+          <div className="nt-mark">P</div>
+          <div>
+            <div className="nt-brand-name">Pipeline</div>
+            <div className="nt-brand-sub">MBA ETA Networking CRM</div>
+          </div>
+        </div>
+        <div>
+          <p className="nt-kicker">Search fund recruiting</p>
+          <h1 className="nt-title" style={{ fontSize: 36, maxWidth: 420 }}>
+            Track firms, people, and the next conversation.
+          </h1>
+          <p className="nt-subtitle" style={{ maxWidth: 420, fontSize: 15 }}>
+            A private pipeline for ETA outreach: sourced intel, CPT flags, follow-ups, and the people
+            who can open a door.
+          </p>
+        </div>
+        <p className="nt-subtitle">Your rows stay yours. Postgres RLS enforces ownership.</p>
+      </section>
 
-        <Card withBorder radius="md" padding="lg">
+      <section className="nt-auth-panel">
+        <div className="nt-auth-card">
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+            <button
+              className="nt-icon-btn"
+              type="button"
+              aria-label={computed === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              onClick={() => setColorScheme(computed === 'dark' ? 'light' : 'dark')}
+            >
+              {computed === 'dark' ? <SunIcon /> : <MoonIcon />}
+            </button>
+          </div>
           <form onSubmit={handleSubmit} noValidate>
             <Stack gap="md">
-              <Title order={2} size="h4">
-                {isSignUp ? 'Create your account' : 'Sign in'}
-              </Title>
+              <div>
+                <Title order={1} size="h3">
+                  {isSignUp ? 'Create your account' : 'Sign in'}
+                </Title>
+                <Text c="dimmed" size="sm" mt={4}>
+                  {isSignUp ? 'Start a private recruiting pipeline.' : 'Welcome back to your pipeline.'}
+                </Text>
+              </div>
 
               {error && (
                 <Alert color="red" variant="light" role="alert">
@@ -106,7 +131,7 @@ export function AuthPage() {
               <TextInput
                 label="Email"
                 type="email"
-                placeholder="you@berkeley.edu"
+                placeholder="you@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.currentTarget.value)}
                 autoComplete="email"
@@ -134,8 +159,8 @@ export function AuthPage() {
               </Text>
             </Stack>
           </form>
-        </Card>
-      </Stack>
-    </Container>
+        </div>
+      </section>
+    </div>
   );
 }
