@@ -1,10 +1,12 @@
-import { Center, Loader } from '@mantine/core';
+import { Center } from '@mantine/core';
 import { auth } from './lib/authClient';
 import { AuthPage } from './components/AuthPage';
 import { ContactsPage } from './components/ContactsPage';
 import { FirmDetail } from './components/FirmDetail';
 import { FirmsPage } from './components/FirmsPage';
+import { ImportPage } from './components/ImportPage';
 import { useRoute } from './lib/route';
+import { SkeletonBlock } from './components/ui';
 
 export default function App() {
   // Subscribes to session changes, so signing in or out re-renders the app.
@@ -14,7 +16,7 @@ export default function App() {
   if (isPending) {
     return (
       <Center h="100vh">
-        <Loader />
+        <SkeletonBlock height={48} />
       </Center>
     );
   }
@@ -27,6 +29,7 @@ export default function App() {
   if (route.page === 'firm') {
     return <FirmDetail key={route.id} id={route.id} userEmail={userEmail} />;
   }
-  if (route.page === 'firms') return <FirmsPage userEmail={userEmail} />;
-  return <ContactsPage userEmail={userEmail} />;
+  if (route.page === 'contacts') return <ContactsPage userEmail={userEmail} />;
+  if (route.page === 'import') return <ImportPage userEmail={userEmail} />;
+  return <FirmsPage userEmail={userEmail} />;
 }

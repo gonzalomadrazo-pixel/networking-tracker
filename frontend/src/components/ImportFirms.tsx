@@ -22,17 +22,17 @@ function accountProblem(email: string): string | null {
 
 interface Props {
   userEmail: string;
-  onClose: () => void;
   onImported: () => void;
 }
 
-/** Choose a local file, preview it, then import. Render only while open. */
-export function ImportFirms({ userEmail, onClose, onImported }: Props) {
+/** Choose a local file, preview it, then import. */
+export function ImportFirms({ userEmail, onImported }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [firms, setFirms] = useState<unknown>(null);
   const [rows, setRows] = useState<ImportRow[] | null>(null);
   const [error, setError] = useState<{ message: string; problems: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const blocked = accountProblem(userEmail);
   const adding = rows?.filter((row) => row.result === 'add').length ?? 0;
@@ -51,6 +51,7 @@ export function ImportFirms({ userEmail, onClose, onImported }: Props) {
     setFirms(null);
     setRows(null);
     setError(null);
+    setPreviewOpen(false);
     if (!next) return;
 
     let parsed: { firms?: unknown } | null;
@@ -64,6 +65,7 @@ export function ImportFirms({ userEmail, onClose, onImported }: Props) {
     try {
       setRows(await firmsApi.import(parsed?.firms, true));
       setFirms(parsed?.firms);
+      setPreviewOpen(true);
     } catch (err) {
       showError(err);
     } finally {
@@ -81,6 +83,7 @@ export function ImportFirms({ userEmail, onClose, onImported }: Props) {
         color: 'green',
         message: `Added ${added} firms. Skipped ${result.length - added} you already had.`,
       });
+      setPreviewOpen(false);
       onImported();
     } catch (err) {
       showError(err);
@@ -90,104 +93,117 @@ export function ImportFirms({ userEmail, onClose, onImported }: Props) {
   }
 
   return (
-    <Modal opened onClose={onClose} title="Import firms" size="xl" centered>
-      <Stack gap="md">
-        <Text size="sm">
-          Importing into <strong>{userEmail}</strong>. Firms you already have are skipped, never
-          overwritten.
-        </Text>
-        {blocked ? (
-          <Alert color="red" variant="light" title="Wrong account" role="alert">
-            {blocked}
-          </Alert>
-        ) : (
-          <FileInput
-            label="Seed file"
-            description="Choose private/firms.seed.json. Nothing is saved until you confirm."
-            placeholder="Choose a JSON file"
-            accept="application/json,.json"
-            value={file}
-            onChange={(next) => void choose(next)}
-            disabled={busy}
-          />
-        )}
+    <Stack gap="md">
+      <Text size="sm" c="dimmed">
+        Importing into <strong>{userEmail}</strong>. Firms you already have are skipped, never overwritten.
+      </Text>
+      {blocked ? (
+        <Alert color="red" variant="light" title="Wrong account" role="alert">
+          {blocked}
+        </Alert>
+      ) : (
+        <FileInput
+          label="Seed file"
+          description="Choose private/firms.seed.json. Nothing is saved until you confirm."
+          placeholder="Choose a JSON file"
+          accept="application/json,.json"
+          value={file}
+          onChange={(next) => void choose(next)}
+          disabled={busy}
+        />
+      )}
 
-        {error && (
-          <Alert color="red" variant="light" title={error.message} role="alert">
-            {error.problems.length > 0 && (
-              <List size="sm">
-                {error.problems.map((problem) => (
-                  <List.Item key={problem}>{problem}</List.Item>
-                ))}
-              </List>
-            )}
-          </Alert>
-        )}
-
-        {rows && (
-          <Table.ScrollContainer minWidth={640}>
-            <Table>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Firm</Table.Th>
-                  <Table.Th>Next action</Table.Th>
-                  <Table.Th>Facts</Table.Th>
-                  <Table.Th>Result</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {rows.map((row) => (
-                  <Table.Tr key={row.slug}>
-                    <Table.Td>
-                      <Stack gap={4} align="flex-start">
-                        <Text size="sm" fw={500}>
-                          {row.name}
-                        </Text>
-                        {row.us_role && <CptBadge />}
-                      </Stack>
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="sm">{row.next_action ?? 'None'}</Text>
-                      {row.next_action_on && (
-                        <Text size="xs" c="dimmed">
-                          {formatDate(row.next_action_on)}
-                        </Text>
-                      )}
-                    </Table.Td>
-                    <Table.Td>
-                      <Text size="sm">{row.intel_count}</Text>
-                      {row.unverified_count > 0 && (
-                        <Text size="xs" c="orange">
-                          {row.unverified_count} unverified
-                        </Text>
-                      )}
-                    </Table.Td>
-                    <Table.Td>
-                      <Badge color={row.result === 'add' ? 'green' : 'gray'} variant="light">
-                        {row.result === 'add' ? 'Will add' : 'Skip'}
-                      </Badge>
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </Table>
-          </Table.ScrollContainer>
-        )}
-
-        <Group justify="flex-end">
-          {rows && (
-            <Text size="sm" c="dimmed">
-              {adding} to add, {skipping} to skip
-            </Text>
+      {error && (
+        <Alert color="red" variant="light" title={error.message} role="alert">
+          {error.problems.length > 0 && (
+            <List size="sm">
+              {error.problems.map((problem) => (
+                <List.Item key={problem}>{problem}</List.Item>
+              ))}
+            </List>
           )}
-          <Button variant="default" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button onClick={() => void runImport()} loading={busy} disabled={adding === 0}>
-            {adding > 0 ? `Import ${adding} firms` : 'Import'}
-          </Button>
-        </Group>
-      </Stack>
-    </Modal>
+        </Alert>
+      )}
+
+      {rows && !previewOpen && (
+        <Button variant="light" onClick={() => setPreviewOpen(true)}>
+          Review preview
+        </Button>
+      )}
+
+      <Modal
+        opened={previewOpen && rows !== null}
+        onClose={() => setPreviewOpen(false)}
+        title="Import preview"
+        size="xl"
+        centered
+      >
+        {rows && (
+          <Stack gap="md">
+            <Table.ScrollContainer minWidth={640}>
+              <Table highlightOnHover>
+                <Table.Thead>
+                  <Table.Tr>
+                    <Table.Th>Firm</Table.Th>
+                    <Table.Th>Next action</Table.Th>
+                    <Table.Th>Facts</Table.Th>
+                    <Table.Th>Result</Table.Th>
+                  </Table.Tr>
+                </Table.Thead>
+                <Table.Tbody>
+                  {rows.map((row) => (
+                    <Table.Tr key={row.slug}>
+                      <Table.Td>
+                        <Stack gap={4} align="flex-start">
+                          <Text size="sm" fw={500}>
+                            {row.name}
+                          </Text>
+                          {row.us_role && <CptBadge />}
+                        </Stack>
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="sm">{row.next_action ?? 'None'}</Text>
+                        {row.next_action_on && (
+                          <Text size="xs" c="dimmed" className="tabular">
+                            {formatDate(row.next_action_on)}
+                          </Text>
+                        )}
+                      </Table.Td>
+                      <Table.Td>
+                        <Text size="sm" className="tabular">
+                          {row.intel_count}
+                        </Text>
+                        {row.unverified_count > 0 && (
+                          <Text size="xs" c="orange">
+                            {row.unverified_count} unverified
+                          </Text>
+                        )}
+                      </Table.Td>
+                      <Table.Td>
+                        <Badge color={row.result === 'add' ? 'green' : 'gray'} variant="light">
+                          {row.result === 'add' ? 'Will add' : 'Skip'}
+                        </Badge>
+                      </Table.Td>
+                    </Table.Tr>
+                  ))}
+                </Table.Tbody>
+              </Table>
+            </Table.ScrollContainer>
+
+            <Group justify="flex-end">
+              <Text size="sm" c="dimmed">
+                {adding} to add, {skipping} to skip
+              </Text>
+              <Button variant="default" onClick={() => setPreviewOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={() => void runImport()} loading={busy} disabled={adding === 0}>
+                {adding > 0 ? `Import ${adding} firms` : 'Import'}
+              </Button>
+            </Group>
+          </Stack>
+        )}
+      </Modal>
+    </Stack>
   );
 }

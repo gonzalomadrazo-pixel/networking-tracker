@@ -25,12 +25,14 @@ interface Props {
   contact: Contact | null;
   /** The caller's firms, for linking a contact to one. */
   firms: Firm[];
+  /** When creating from a firm page, pre-link the new person. */
+  presetFirmId?: number | null;
   onClose: () => void;
   onSubmit: (draft: ContactDraft) => Promise<void>;
 }
 
-function toDraft(contact: Contact | null): ContactDraft {
-  if (!contact) return { ...EMPTY_DRAFT };
+function toDraft(contact: Contact | null, presetFirmId?: number | null): ContactDraft {
+  if (!contact) return { ...EMPTY_DRAFT, firm_id: presetFirmId ?? null };
   return {
     name: contact.name,
     company: contact.company ?? '',
@@ -44,8 +46,8 @@ function toDraft(contact: Contact | null): ContactDraft {
   };
 }
 
-export function ContactFormModal({ opened, contact, firms, onClose, onSubmit }: Props) {
-  const [draft, setDraft] = useState<ContactDraft>(toDraft(contact));
+export function ContactFormModal({ opened, contact, firms, presetFirmId, onClose, onSubmit }: Props) {
+  const [draft, setDraft] = useState<ContactDraft>(toDraft(contact, presetFirmId));
   const [errors, setErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -53,11 +55,11 @@ export function ContactFormModal({ opened, contact, firms, onClose, onSubmit }: 
   // Reset whenever the modal opens for a different contact.
   useEffect(() => {
     if (opened) {
-      setDraft(toDraft(contact));
+      setDraft(toDraft(contact, presetFirmId));
       setErrors({});
       setFormError(null);
     }
-  }, [opened, contact]);
+  }, [opened, contact, presetFirmId]);
 
   const set = <K extends keyof ContactDraft>(key: K, value: ContactDraft[K]) => {
     setDraft((d) => ({ ...d, [key]: value }));
@@ -90,7 +92,7 @@ export function ContactFormModal({ opened, contact, firms, onClose, onSubmit }: 
     <Modal
       opened={opened}
       onClose={onClose}
-      title={contact ? 'Edit contact' : 'Add contact'}
+      title={contact ? 'Edit person' : 'Add person'}
       size="lg"
       // Full-screen on phones, centred dialog on larger screens.
       fullScreen={false}
@@ -204,7 +206,7 @@ export function ContactFormModal({ opened, contact, firms, onClose, onSubmit }: 
               Cancel
             </Button>
             <Button type="submit" loading={saving}>
-              {contact ? 'Save changes' : 'Add contact'}
+              {contact ? 'Save changes' : 'Add person'}
             </Button>
           </Group>
         </Stack>
